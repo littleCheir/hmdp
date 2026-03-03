@@ -33,7 +33,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             return Result.fail("手机号无效");
         }
         String code = RandomUtil.randomNumbers(6);
+        //todo 将验证码存入redis中
         session.setAttribute("code_" + phone, code);
+        //todo 设置过期时间
         log.debug("已发送验证码：" + code);
         return Result.ok();
     }
@@ -47,6 +49,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         if (RegexUtils.isCodeInvalid(loginForm.getCode())) {
             return Result.fail("验证码无效");
         }
+        //todo 从redis中获取验证码
         String code = String.valueOf(session.getAttribute("code_" + loginForm.getPhone()));
         log.debug("code: " + code);
         if(!loginForm.getCode().equals(code)) {
@@ -61,8 +64,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         } else {
             log.debug("有用户，不用注册");
         }
-        //将信息保存再session中
+        //todo 将信息保存在redis中
         session.setAttribute("user", BeanUtil.copyProperties(user, UserDTO.class));
+        //todo 返回token
         return Result.ok();
     }
 
