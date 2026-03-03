@@ -41,15 +41,19 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
             Shop shop1 = JSONUtil.toBean(shop, Shop.class);
             return Result.ok(shop1);
         }
+        //如果是""时，表示无数据且之前被访问过，直接返回
+        if (shop != null) {
+            return Result.fail("商铺不存在!!!");
+        }
         //不存在，根据id查询数据库
         Shop shop1 = getById(id);
-        //判断是否存在，不存在时返回错误
+        //判断是否存在，不存在时返回错误，并将""缓存入redis中，解决缓存穿透问题
         if(shop1 == null) {
+            stringRedisTemplate.opsForValue().set(key, "", RedisConstants.CACHE_NULL_TTL, TimeUnit.MINUTES);
             return Result.fail("商铺不存在!!!");
         }
         //存在时缓存redis中，本方法采用value为String的方式缓存
-        stringRedisTemplate.opsForValue().set(key, JSONUtil.toJsonStr(shop1));
-        stringRedisTemplate.expire(key, RedisConstants.CACHE_TTL, TimeUnit.MINUTES);
+        stringRedisTemplate.opsForValue().set(key, JSONUtil.toJsonStr(shop1), RedisConstants.CACHE_TTL, TimeUnit.MINUTES);
         return Result.ok(shop1);
     }
 
