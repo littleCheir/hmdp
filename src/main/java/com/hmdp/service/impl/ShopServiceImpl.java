@@ -37,11 +37,9 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
         String shop = stringRedisTemplate.opsForValue().get(key);
         //判断是否存在与返回
         if(!StrUtil.isBlank(shop)) {
-            log.debug("商铺缓存命中");
             Shop shop1 = JSONUtil.toBean(shop, Shop.class);
             return Result.ok(shop1);
         }
-        log.debug("商铺缓存不命中，查询数据库");
         //不存在，根据id查询数据库
         Shop shop1 = getById(id);
         //判断是否存在，不存在时返回错误
@@ -49,7 +47,6 @@ public class ShopServiceImpl extends ServiceImpl<ShopMapper, Shop> implements IS
             return Result.fail("商铺不存在!!!");
         }
         //存在时缓存redis中，本方法采用value为String的方式缓存
-        log.debug("将商铺数据存入数据库中");
         stringRedisTemplate.opsForValue().set(key, JSONUtil.toJsonStr(shop1));
         stringRedisTemplate.expire(key, RedisConstants.CACHE_TTL, TimeUnit.MINUTES);
         return Result.ok(shop1);
