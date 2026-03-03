@@ -63,9 +63,7 @@ public class UserController {
 
     @GetMapping("/me")
     public Result me(HttpSession session){
-        //获取当前登录的用户并返回
-        UserDTO user = (UserDTO) session.getAttribute("user");
-        return Result.ok(user);
+        return Result.ok(UserHolder.getUser());
     }
 
     @GetMapping("/info/{id}")
