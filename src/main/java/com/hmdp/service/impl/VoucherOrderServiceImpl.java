@@ -1,10 +1,20 @@
 package com.hmdp.service.impl;
 
+import com.hmdp.dto.Result;
+import com.hmdp.entity.SeckillVoucher;
+import com.hmdp.entity.Voucher;
 import com.hmdp.entity.VoucherOrder;
 import com.hmdp.mapper.VoucherOrderMapper;
+import com.hmdp.service.ISeckillVoucherService;
 import com.hmdp.service.IVoucherOrderService;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.hmdp.service.IVoucherService;
+import com.hmdp.utils.RedisWorker;
+import com.hmdp.utils.UserHolder;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
 
 /**
  * <p>
@@ -16,5 +26,47 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, VoucherOrder> implements IVoucherOrderService {
+
+    private final StringRedisTemplate stringRedisTemplate;
+    private final ISeckillVoucherService seckillVoucherService;
+    private final RedisWorker redisWorker;
+
+    public VoucherOrderServiceImpl(ISeckillVoucherService seckillVoucherService, StringRedisTemplate stringRedisTemplate, RedisWorker redisWorker) {
+        this.seckillVoucherService = seckillVoucherService;
+        this.stringRedisTemplate = stringRedisTemplate;
+        this.redisWorker = redisWorker;
+    }
+
+    @Override
+    public Result seckillVoucher(Long voucherId) {
+        //1.查询优惠券
+        SeckillVoucher voucher = seckillVoucherService.getById(voucherId);
+        //2.判断秒杀是否在允许时间范围内
+        if(voucher.getBeginTime().isAfter(LocalDateTime.now()) ||
+        voucher.getEndTime().isBefore(LocalDateTime.now())) {
+            return Result.fail("不在秒杀时间范围内");
+        }
+        //3.判断库存是否充足
+        if(voucher.getStock() <= 0) {
+            return Result.fail("库存不足");
+        }
+        //4.扣减库存
+        boolean success = seckillVoucherService.update()
+                .setSql("stock = stock - 1")
+                .eq("voucher_id", voucher.getVoucherId())
+                .update();
+        if(!success) {
+            return Result.fail("扣减失败");
+        }
+        //5.创建订单
+        VoucherOrder voucherOrder = new VoucherOrder();
+        long orderId = redisWorker.nextId("order");
+        voucherOrder.setId(orderId);
+        voucherOrder.setVoucherId(voucher.getVoucherId());
+        voucherOrder.setUserId(UserHolder.getUser().getId());
+        save(voucherOrder);
+        //返回订单id
+        return Result.ok(orderId);
+    }
 
 }
