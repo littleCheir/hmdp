@@ -11,8 +11,10 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.hmdp.service.IVoucherService;
 import com.hmdp.utils.RedisWorker;
 import com.hmdp.utils.UserHolder;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
@@ -30,11 +32,13 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
     private final StringRedisTemplate stringRedisTemplate;
     private final ISeckillVoucherService seckillVoucherService;
     private final RedisWorker redisWorker;
+    private final VoucherOrderServiceImpl voucherOrderService;
 
-    public VoucherOrderServiceImpl(ISeckillVoucherService seckillVoucherService, StringRedisTemplate stringRedisTemplate, RedisWorker redisWorker) {
+    public VoucherOrderServiceImpl(ISeckillVoucherService seckillVoucherService, StringRedisTemplate stringRedisTemplate, RedisWorker redisWorker, @Lazy VoucherOrderServiceImpl voucherOrderService) {
         this.seckillVoucherService = seckillVoucherService;
         this.stringRedisTemplate = stringRedisTemplate;
         this.redisWorker = redisWorker;
+        this.voucherOrderService = voucherOrderService;
     }
 
     @Override
@@ -50,6 +54,20 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
         if(voucher.getStock() <= 0) {
             return Result.fail("库存不足");
         }
+        return voucherOrderService.createOrder(voucher);
+    }
+
+    @Transactional
+    public Result createOrder(SeckillVoucher voucher) {
+        //一人一单功能
+        Integer count = voucherOrderService.query()
+                .eq("voucher_id", voucher.getVoucherId())
+                .eq("user_id", UserHolder.getUser().getId())
+                .count();
+        if(count != 0) {
+            return Result.fail("不能重复下单");
+        }
+
         //4.扣减库存
         boolean success = seckillVoucherService.update()
                 .setSql("stock = stock - 1")
