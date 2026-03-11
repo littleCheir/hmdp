@@ -10,6 +10,7 @@ import com.hmdp.service.IVoucherOrderService;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.hmdp.service.IVoucherService;
 import com.hmdp.utils.RedisWorker;
+import com.hmdp.utils.SimpleRedisLock;
 import com.hmdp.utils.UserHolder;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -54,7 +55,20 @@ public class VoucherOrderServiceImpl extends ServiceImpl<VoucherOrderMapper, Vou
         if(voucher.getStock() <= 0) {
             return Result.fail("库存不足");
         }
-        return voucherOrderService.createOrder(voucher);
+
+        //分布式锁解决集群模式下的线程安全问题
+        //创建锁对象
+        SimpleRedisLock simpleRedisLock = new SimpleRedisLock("order:", stringRedisTemplate);
+        //获取锁
+        boolean success = simpleRedisLock.tryLock(1200L);
+        if(!success) {
+            return Result.fail("不能重复下单");
+        }
+        try {
+            return voucherOrderService.createOrder(voucher);
+        } finally {
+            simpleRedisLock.unLock();
+        }
     }
 
     @Transactional
